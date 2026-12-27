@@ -97,4 +97,5 @@ const SCHEDULE_BY_DAY = {
     { start: "18:00", title: "Mięta do (pop)kultury", host: "Katarzyna Oklińska" },
     { start: "19:00", title: "Muzyka odśrodkowa", host: "Jan Niebudek" },
     { start: "20:00", title: "TIP-TOP Lista Radia Nowy Świat", host: "Michał Porycki" },
-    { start: "22:00", title: "Domówka", host: "Paweł Orlikowski
+    { start: "22:00", title: "Domówka", host: "Paweł Orlikowski" }
+     ]
