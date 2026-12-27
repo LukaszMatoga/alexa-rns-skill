@@ -3,7 +3,8 @@ const app = express();
 
 app.use(express.json());
 
-const STREAM_URL = process.env.STREAM_URL || "https://stream.radionowyswiat.pl/";
+const STREAM_URL =
+  process.env.STREAM_URL || "https://stream.nowyswiat.online/mp3";
 
 function playDirective(text) {
   const response = {
@@ -50,6 +51,8 @@ app.post("/alexa", (req, res) => {
   const request = body.request || {};
   const type = request.type;
 
+  console.log("Alexa request type:", type);
+
   if (type === "LaunchRequest") {
     return res.json(playDirective("Starting Radio New World."));
   }
@@ -73,7 +76,10 @@ app.post("/alexa", (req, res) => {
     }
   }
 
-  if (type === "AudioPlayer.PlaybackFailed" || type === "System.ExceptionEncountered") {
+  if (
+    type === "AudioPlayer.PlaybackFailed" ||
+    type === "System.ExceptionEncountered"
+  ) {
     console.error("Alexa playback/system error:", JSON.stringify(request));
     return res.json({ version: "1.0", response: {} });
   }
