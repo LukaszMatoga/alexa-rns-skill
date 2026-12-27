@@ -98,4 +98,314 @@ const SCHEDULE_BY_DAY = {
     { start: "19:00", title: "Muzyka odśrodkowa", host: "Jan Niebudek" },
     { start: "20:00", title: "TIP-TOP Lista Radia Nowy Świat", host: "Michał Porycki" },
     { start: "22:00", title: "Domówka", host: "Paweł Orlikowski" }
-     ],
+  ]
+};
+
+const WEEKDAY_TO_INDEX = {
+  Sun: 0,
+  Mon: 1,
+  Tue: 2,
+  Wed: 3,
+  Thu: 4,
+  Fri: 5,
+  Sat: 6
+};
+
+function toMinutes(hhmm) {
+  const [h, m] = hhmm.split(":").map(Number);
+  return h * 60 + m;
+}
+
+function getScheduleContext(now = new Date()) {
+  const parts = new Intl.DateTimeFormat("en-GB", {
+    timeZone: "Europe/Warsaw",
+    weekday: "short",
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false
+  }).formatToParts(now);
+
+  const weekday = parts.find((p) => p.type === "weekday")?.value || "Sun";
+  const dayIdx = WEEKDAY_TO_INDEX[weekday] ?? 0;
+  const nowMin =
+    Number(parts.find((p) => p.type === "hour")?.value ?? 0) * 60 +
+    Number(parts.find((p) => p.type === "minute")?.value ?? 0);
+
+  const list = SCHEDULE_BY_DAY[dayIdx] || SCHEDULE_BY_DAY[0];
+  let currentIdx = 0;
+  for (let i = 0; i < list.length; i++) {
+    if (nowMin >= toMinutes(list[i].start)) currentIdx = i;
+  }
+
+  const currentItem = list[currentIdx];
+  const upcoming = list.slice(currentIdx + 1, currentIdx + 6).map((item) => ({
+    start: item.start,
+    title: item.title,
+    subtitle: item.host ? `Zaprasza: ${item.host}` : "Radio Nowy Świat",
+    img: item.img || FALLBACK_IMG
+  }));
+
+  return {
+    current: {
+      start: currentItem.start,
+      title: currentItem.title,
+      host: currentItem.host || "",
+      subtitle: currentItem.host
+        ? `Zaprasza: ${currentItem.host}`
+        : "Radio Nowy Świat",
+      img: currentItem.img || FALLBACK_IMG
+    },
+    upcoming
+  };
+}
+
+function supportsApl(body) {
+  return Boolean(
+    body?.context?.System?.device?.supportedInterfaces?.[
+      "Alexa.Presentation.APL"
+    ]
+  );
+}
+
+function aplScheduleDirective(ctx) {
+  return {
+    type: "Alexa.Presentation.APL.RenderDocument",
+    token: "rns-schedule-screen",
+    document: {
+      type: "APL",
+      version: "2023.3",
+      mainTemplate: {
+        parameters: ["payload"],
+        items: [
+          {
+            type: "Container",
+            width: "100vw",
+            height: "100vh",
+            padding: "24dp",
+            backgroundColor: "#111111",
+            items: [
+              {
+                type: "Container",
+                direction: "row",
+                padding: "16dp",
+                backgroundColor: "#E53935",
+                borderRadius: "12dp",
+                items: [
+                  {
+                    type: "Image",
+                    source: "${payload.current.img}",
+                    width: "110dp",
+                    height: "110dp",
+                    scale: "crop",
+                    borderRadius: "8dp"
+                  },
+                  {
+                    type: "Container",
+                    paddingLeft: "18dp",
+                    grow: 1,
+                    items: [
+                      {
+                        type: "Text",
+                        text: "TERAZ NA ANTENIE",
+                        color: "#FFE0E0",
+                        fontSize: "18sp"
+                      },
+                      {
+                        type: "Text",
+                        text: "${payload.current.title}",
+                        color: "#FFFFFF",
+                        fontSize: "32sp",
+                        fontWeight: "700"
+                      },
+                      {
+                        type: "Text",
+                        text: "${payload.current.subtitle}",
+                        color: "#FFFFFF",
+                        fontSize: "22sp"
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                type: "Sequence",
+                scrollDirection: "vertical",
+                grow: 1,
+                paddingTop: "14dp",
+                data: "${payload.upcoming}",
+                items: [
+                  {
+                    type: "Container",
+                    direction: "row",
+                    padding: "10dp",
+                    backgroundColor: "#1E1E1E",
+                    marginBottom: "8dp",
+                    borderRadius: "8dp",
+                    items: [
+                      {
+                        type: "Text",
+                        text: "${data.start}",
+                        width: "80dp",
+                        color: "#BBBBBB",
+                        fontSize: "22sp"
+                      },
+                      {
+                        type: "Image",
+                        source: "${data.img}",
+                        width: "56dp",
+                        height: "56dp",
+                        scale: "crop",
+                        borderRadius: "6dp"
+                      },
+                      {
+                        type: "Container",
+                        paddingLeft: "14dp",
+                        items: [
+                          {
+                            type: "Text",
+                            text: "${data.title}",
+                            color: "#FFFFFF",
+                            fontSize: "22sp",
+                            fontWeight: "600"
+                          },
+                          {
+                            type: "Text",
+                            text: "${data.subtitle}",
+                            color: "#CCCCCC",
+                            fontSize: "18sp"
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    datasources: {
+      payload: ctx
+    }
+  };
+}
+
+function playResponse(body, text) {
+  const ctx = getScheduleContext();
+  const directives = [
+    {
+      type: "AudioPlayer.Play",
+      playBehavior: "REPLACE_ALL",
+      audioItem: {
+        stream: {
+          token: "rns-live-stream",
+          url: STREAM_URL,
+          offsetInMilliseconds: 0
+        },
+        metadata: {
+          title: ctx.current.title,
+          subtitle: ctx.current.subtitle,
+          art: {
+            sources: [{ url: ctx.current.img }]
+          },
+          backgroundImage: {
+            sources: [{ url: ctx.current.img }]
+          }
+        }
+      }
+    }
+  ];
+
+  if (supportsApl(body)) {
+    directives.push(aplScheduleDirective(ctx));
+  }
+
+  const response = {
+    version: "1.0",
+    response: {
+      shouldEndSession: true,
+      directives
+    }
+  };
+
+  if (text) {
+    response.response.outputSpeech = {
+      type: "PlainText",
+      text
+    };
+  }
+
+  return response;
+}
+
+function stopResponse() {
+  return {
+    version: "1.0",
+    response: {
+      shouldEndSession: true,
+      directives: [{ type: "AudioPlayer.Stop" }]
+    }
+  };
+}
+
+app.post("/alexa", (req, res) => {
+  const body = req.body || {};
+  const request = body.request || {};
+  const type = request.type;
+
+  console.log("Alexa request type:", type);
+
+  if (type === "LaunchRequest") {
+    return res.json(playResponse(body, "Starting Radio New World."));
+  }
+
+  if (type === "IntentRequest") {
+    const intentName = request.intent && request.intent.name;
+
+    if (
+      intentName === "AMAZON.ResumeIntent" ||
+      intentName === "AMAZON.PlayIntent"
+    ) {
+      return res.json(playResponse(body));
+    }
+
+    if (
+      intentName === "AMAZON.PauseIntent" ||
+      intentName === "AMAZON.StopIntent" ||
+      intentName === "AMAZON.CancelIntent"
+    ) {
+      return res.json(stopResponse());
+    }
+  }
+
+  if (
+    type === "AudioPlayer.PlaybackFailed" ||
+    type === "System.ExceptionEncountered"
+  ) {
+    console.error("Alexa playback/system error:", JSON.stringify(request));
+    return res.json({ version: "1.0", response: {} });
+  }
+
+  if (
+    type === "AudioPlayer.PlaybackStarted" ||
+    type === "AudioPlayer.PlaybackFinished" ||
+    type === "AudioPlayer.PlaybackNearlyFinished" ||
+    type === "AudioPlayer.PlaybackStopped"
+  ) {
+    return res.json({ version: "1.0", response: {} });
+  }
+
+  return res.json({
+    version: "1.0",
+    response: {
+      shouldEndSession: true,
+      outputSpeech: { type: "PlainText", text: "Gotowe." }
+    }
+  });
+});
+
+app.get("/health", (_req, res) => res.status(200).send("OK"));
+
+const port = process.env.PORT || 3000;
+app.listen(port, () => console.log(`Listening on ${port}`));
