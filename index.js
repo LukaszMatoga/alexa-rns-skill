@@ -51,7 +51,7 @@ app.post("/alexa", (req, res) => {
   const type = request.type;
 
   if (type === "LaunchRequest") {
-    return res.json(playDirective("Włączam Radio Nowy Świat."));
+    return res.json(playDirective("Starting Radio New World."));
   }
 
   if (type === "IntentRequest") {
